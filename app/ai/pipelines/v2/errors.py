@@ -1,0 +1,2 @@
+class PipelineStageError(RuntimeError):
+    pass

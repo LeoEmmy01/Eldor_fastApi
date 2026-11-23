@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from app.core.security import get_current_user
 from app.models.user import User
 from app.storage.local_storage import FileTooLargeError, LocalStorage
+from app.storage.image_validation import detect_image_extension
 
 router = APIRouter()
 storage = LocalStorage()
@@ -23,20 +24,6 @@ _MEDIA_TYPES = {
 _STORED_NAME = re.compile(r"^[a-f0-9]{32}\.(jpg|png|gif|webp)$")
 
 
-def _detect_image_extension(header: bytes) -> Optional[str]:
-    """Identify the real image type from its leading bytes (the client's
-    Content-Type header and filename can't be trusted)."""
-    if header.startswith(b"\xff\xd8\xff"):
-        return ".jpg"
-    if header.startswith(b"\x89PNG\r\n\x1a\n"):
-        return ".png"
-    if header[:6] in (b"GIF87a", b"GIF89a"):
-        return ".gif"
-    if header[:4] == b"RIFF" and header[8:12] == b"WEBP":
-        return ".webp"
-    return None
-
-
 @router.post("/upload", summary="Upload a room photograph")
 async def upload_file(
     request: Request,
@@ -46,7 +33,7 @@ async def upload_file(
     header = await file.read(12)
     await file.seek(0)
 
-    extension = _detect_image_extension(header)
+    extension = detect_image_extension(header)
     if extension is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -76,7 +63,7 @@ async def upload_file(
 @router.get("/files/{filename}", summary="Download one of your uploaded images")
 async def get_uploaded_file(
     filename: str,
-    kind: Literal["uploads", "generations"] = "uploads",
+    kind: Literal["uploads", "generations", "profiles"] = "uploads",
     current_user: User = Depends(get_current_user),
 ):
     # Only server-generated names are valid, so traversal strings never reach the disk

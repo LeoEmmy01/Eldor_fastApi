@@ -1,34 +1,151 @@
 from datetime import timedelta
+from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from pydantic import EmailStr
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    get_current_user,
+    get_password_hash,
+    verify_password,
+)
 from app.database.session import get_db
 from app.models.user import User
+from app.storage.image_validation import detect_image_extension
+from app.storage.local_storage import FileTooLargeError, LocalStorage
 from app.schemas.auth import (
-    UserCreate, UserLogin, Token, PasswordRecoveryRequest, PasswordResetRequest,
-)
-from app.core.security import (
-    get_password_hash, verify_password, create_access_token, decode_access_token,
+    PasswordRecoveryRequest,
+    PasswordResetRequest,
+    RegistrationResponse,
+    Token,
+    UserCreate,
+    UserLogin,
+    UserProfile,
 )
 from app.core.email import send_password_reset_email
 
 router = APIRouter()
+MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024
 
 
-@router.post("/register", summary="Register a new User")
-def register_user(user_in: UserCreate, db: Session = Depends(get_db)):
+async def _register_user(
+    user_in: UserCreate,
+    db: Session,
+    profile_picture: UploadFile | None = None,
+) -> dict[str, str | None]:
     existing_user = db.query(User).filter(User.email == user_in.email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered.",
         )
-    new_user = User(email=user_in.email, hashed_password=get_password_hash(user_in.password))
-    db.add(new_user)
-    db.commit()
+
+    extension = None
+    if profile_picture:
+        header = await profile_picture.read(12)
+        await profile_picture.seek(0)
+        extension = detect_image_extension(header)
+        if extension is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid profile image. Use JPEG, PNG, GIF, or WebP.",
+            )
+
+    new_user = User(
+        email=user_in.email,
+        username=user_in.username or str(user_in.email).split("@", 1)[0][:80],
+        hashed_password=get_password_hash(user_in.password),
+    )
+    storage = LocalStorage()
+    stored_path = None
+    try:
+        db.add(new_user)
+        db.flush()
+        if profile_picture and extension:
+            try:
+                stored_path = await storage.save_file(
+                    profile_picture,
+                    folder=f"profiles/{new_user.id}",
+                    extension=extension,
+                    max_bytes=MAX_PROFILE_PICTURE_BYTES,
+                )
+            except FileTooLargeError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Profile image must be 5 MB or smaller.",
+                ) from exc
+            filename = Path(stored_path).name
+            new_user.profile_picture_url = (
+                f"{settings.API_V1_STR}/files/{filename}?kind=profiles"
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        if stored_path:
+            await storage.delete_file(stored_path)
+        raise
+
     db.refresh(new_user)
-    return {"message": "User registered successfully", "email": new_user.email}
+    return {
+        "message": "User registered successfully",
+        "email": new_user.email,
+        "username": new_user.username,
+        "profile_picture_url": new_user.profile_picture_url,
+    }
+
+
+@router.post(
+    "/register",
+    response_model=RegistrationResponse,
+    summary="Register a user with an optional username",
+)
+async def register_user(user_in: UserCreate, db: Session = Depends(get_db)):
+    return await _register_user(user_in, db)
+
+
+@router.post(
+    "/register-with-profile",
+    response_model=RegistrationResponse,
+    summary="Register a user with a username and optional profile picture",
+)
+async def register_user_with_profile(
+    email: EmailStr = Form(...),
+    password: str = Form(...),
+    username: str | None = Form(None, min_length=1, max_length=80),
+    profile_picture: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+):
+    if username is not None:
+        username = username.strip()
+        if not username:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Username cannot be empty.",
+            )
+    user_in = UserCreate(email=email, password=password, username=username)
+    return await _register_user(user_in, db, profile_picture)
+
+
+@router.get("/me", response_model=UserProfile, summary="Get the current user's profile")
+def get_my_profile(current_user: User = Depends(get_current_user)):
+    return {
+        "email": current_user.email,
+        "username": current_user.username or current_user.email.split("@", 1)[0],
+        "profile_picture_url": current_user.profile_picture_url,
+    }
 
 
 @router.post("/login", response_model=Token, summary="Authenticate User and get JWT access token")

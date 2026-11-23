@@ -118,9 +118,12 @@ def test_create_project(client, auth_headers):
     asyncio.run(storage.delete_file(f"uploads/{r.json()['user_id']}/{upload.json()['filename']}"))
 
 
-def test_generation_job_runs_configured_workflow(client, auth_headers, monkeypatch, tmp_path):
+def test_generation_job_runs_configured_workflow(
+    client, db_session, auth_headers, monkeypatch, tmp_path
+):
     from app.api.v1.endpoints.uploads import storage
     from app.core.config import settings
+    from app.models.user import User
 
     upload = client.post(
         "/api/v1/upload",
@@ -135,6 +138,10 @@ def test_generation_job_runs_configured_workflow(client, auth_headers, monkeypat
     )
     assert project.status_code == 200, project.text
     user_id = project.json()["user_id"]
+    user = db_session.query(User).filter(User.id == user_id).first()
+    user.is_paid = True
+    user.ai_v2_generations_used = 3
+    db_session.commit()
     filename = upload.json()["filename"]
     source_path = Path(settings.LOCAL_STORAGE_PATH).resolve() / "uploads" / user_id / filename
     temp_source = tmp_path / "uploads" / user_id / filename

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -19,6 +19,12 @@ async def trigger_generation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if not current_user.is_paid or current_user.ai_v2_generations_used < 3:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Paid V1 requires an upgraded account after using the 3 free V2 generations.",
+        )
+
     project = (
         db.query(Project)
         .filter(Project.id == payload.project_id, Project.user_id == current_user.id)
