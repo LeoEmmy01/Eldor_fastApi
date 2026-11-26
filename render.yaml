@@ -33,6 +33,14 @@ services:
         sync: false
       - key: OpenRouter_TOKEN
         sync: false
+      - key: FLUTTERWAVE_SECRET_KEY
+        sync: false
+      - key: FLUTTERWAVE_SECRET_HASH
+        sync: false
+      - key: FLUTTERWAVE_PLAN_ID
+        sync: false
+      - key: FLUTTERWAVE_REDIRECT_URL
+        value: https://eldor-fastapi.onrender.com/api/v1/payments/flutterwave/callback
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: GEMINI_MODEL

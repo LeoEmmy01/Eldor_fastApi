@@ -8,6 +8,7 @@ from app.models.user import User
 from app.core.security import get_current_user
 from app.schemas.generation import GenerationRequest, GenerationResponse
 from app.services.generation_service import process_generation_job
+from app.services.subscriptions import has_active_paid_access
 
 router = APIRouter()
 
@@ -19,7 +20,10 @@ async def trigger_generation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.is_paid or current_user.ai_v2_generations_used < 3:
+    if (
+        not has_active_paid_access(current_user)
+        or current_user.ai_v2_generations_used < 3
+    ):
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail="Paid V1 requires an upgraded account after using the 3 free V2 generations.",

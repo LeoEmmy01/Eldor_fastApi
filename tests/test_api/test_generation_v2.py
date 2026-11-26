@@ -167,18 +167,11 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
             assert prompt == "Warm modern living room"
             return _jpeg_bytes((100, 120, 140))
 
-    class Quality:
-        async def inspect(self, image, room, prompt):
-            calls.append("quality_check")
-            assert image.startswith(b"\x89PNG")
-            return {"passes": True}
-
     monkeypatch.setattr(pipeline_module, "PromptIntelligence", Prompt)
     monkeypatch.setattr(pipeline_module, "RoomUnderstanding", Room)
     monkeypatch.setattr(
         pipeline_module, "OpenRouterImageGeneration", OpenRouterImage
     )
-    monkeypatch.setattr(pipeline_module, "QualityCheck", Quality)
 
     stages = []
     result = asyncio.run(
@@ -195,7 +188,6 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
         "room_understanding",
         "prompt_intelligence",
         "image_generation",
-        "quality_check",
     ]
     assert calls == expected_stages
     assert stages == expected_stages
@@ -226,17 +218,11 @@ def test_v2_pipeline_generates_without_a_source_photo(monkeypatch, tmp_path):
             assert prompt == "A new Japandi bedroom"
             return _jpeg_bytes()
 
-    class Quality:
-        async def inspect(self, image, room, prompt):
-            assert room["room_type"] == "Bedroom"
-            return {"passes": True}
-
     monkeypatch.setattr(pipeline_module, "RoomUnderstanding", Room)
     monkeypatch.setattr(pipeline_module, "PromptIntelligence", Prompt)
     monkeypatch.setattr(
         pipeline_module, "OpenRouterImageGeneration", OpenRouterImage
     )
-    monkeypatch.setattr(pipeline_module, "QualityCheck", Quality)
 
     stages = []
     result = asyncio.run(
@@ -255,7 +241,6 @@ def test_v2_pipeline_generates_without_a_source_photo(monkeypatch, tmp_path):
         "room_understanding",
         "prompt_intelligence",
         "image_generation",
-        "quality_check",
     ]
     assert result["success"] is True
 
@@ -291,6 +276,14 @@ def test_free_quota_and_paid_v1_fallback(client, db, monkeypatch):
         assert queued.status_code == 200, queued.text
         assert "V2" in queued.json()["message"]
 
+    exhausted_access = client.get(
+        "/api/v2/generations/access",
+        headers=auth_headers,
+    )
+    assert exhausted_access.status_code == 200
+    assert exhausted_access.json()["allowed"] is False
+    assert exhausted_access.json()["free_generations_remaining"] == 0
+
     exhausted = client.post(
         "/api/v2/generations",
         headers=auth_headers,
@@ -310,6 +303,10 @@ def test_free_quota_and_paid_v1_fallback(client, db, monkeypatch):
     user = db.query(User).filter(User.email == email).first()
     user.is_paid = True
     db.commit()
+    assert client.get(
+        "/api/v2/generations/access",
+        headers=auth_headers,
+    ).json()["allowed"] is True
 
     paid = client.post(
         "/api/v2/generations",

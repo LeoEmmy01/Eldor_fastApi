@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     HF_MODEL_F: str = "ai-forever/Real-ESRGAN"
     HF_MODEL_G: str = "openai/clip-vit-large-patch14"
 
+    FLUTTERWAVE_SECRET_KEY: str = ""
+    FLUTTERWAVE_SECRET_HASH: str = ""
+    FLUTTERWAVE_PLAN_ID: str = ""
+    FLUTTERWAVE_REDIRECT_URL: str = (
+        "https://eldor-fastapi.onrender.com/api/v1/payments/flutterwave/callback"
+    )
+
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

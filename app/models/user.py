@@ -16,6 +16,9 @@ class User(Base):
     profile_picture_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    paid_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     ai_v2_generations_used: Mapped[int] = mapped_column(
         Integer, default=0, nullable=False
     )

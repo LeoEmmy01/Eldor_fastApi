@@ -9,6 +9,7 @@ from app.models.user import User
 from app.schemas.generation import GenerationRequest, GenerationResponse
 from app.services.generation_service import process_generation_job
 from app.services.generation_v2_service import process_generation_job_v2
+from app.services.subscriptions import has_active_paid_access
 
 router = APIRouter()
 FREE_V2_GENERATION_LIMIT = 3
@@ -41,7 +42,7 @@ async def trigger_generation_v2(
         raise HTTPException(status_code=404, detail="Project not found")
 
     use_paid_v1 = account.ai_v2_generations_used >= FREE_V2_GENERATION_LIMIT
-    if use_paid_v1 and not account.is_paid:
+    if use_paid_v1 and not has_active_paid_access(account):
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail="Your 3 free V2 generations are used. Upgrade your account to continue with paid V1.",
@@ -75,6 +76,23 @@ async def trigger_generation_v2(
         "job_id": job.id,
         "status": job.status,
         "message": message,
+    }
+
+
+@router.get(
+    "/generations/access",
+    summary="Check whether the current account can generate",
+)
+def get_generation_access(
+    current_user: User = Depends(get_current_user),
+):
+    remaining = max(
+        0,
+        FREE_V2_GENERATION_LIMIT - current_user.ai_v2_generations_used,
+    )
+    return {
+        "allowed": remaining > 0 or has_active_paid_access(current_user),
+        "free_generations_remaining": remaining,
     }
 
 

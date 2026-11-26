@@ -8,7 +8,6 @@ from PIL import Image
 
 from app.ai.pipelines.v2.openrouter_image_generation import OpenRouterImageGeneration
 from app.ai.pipelines.v2.prompt_intelligence import PromptIntelligence
-from app.ai.pipelines.v2.quality_check import QualityCheck
 from app.ai.pipelines.v2.room_understanding import RoomUnderstanding
 from app.core.config import settings
 
@@ -60,9 +59,6 @@ class AIPipelineV2:
         generated_bytes = await asyncio.to_thread(
             self._normalize_generated_image, generated_bytes
         )
-
-        set_stage("quality_check")
-        await QualityCheck().inspect(generated_bytes, room, enhanced_prompt)
 
         output_path = (
             Path(settings.LOCAL_STORAGE_PATH)
