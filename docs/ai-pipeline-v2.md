@@ -25,6 +25,11 @@ OpenRouter's `:free` image model does not accept reference images, so the output
 is a text-guided recreation rather than a direct edit of the uploaded photo.
 Free-model availability and rate limits depend on OpenRouter.
 
+The Groq request sends an `EldorSketch/1.0` User-Agent. If Groq still returns
+HTTP 403 with Cloudflare error 1010, Cloudflare is blocking the request based
+on its client signature or source; confirm the configured Groq endpoint and
+contact Groq support with the request details rather than changing the API key.
+
 ## Free quota and paid V1
 
 Each account gets 3 lifetime V2 generation attempts. A queued attempt consumes

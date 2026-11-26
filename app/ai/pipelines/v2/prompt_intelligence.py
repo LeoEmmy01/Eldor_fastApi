@@ -38,7 +38,10 @@ class PromptIntelligence:
         response = await post_json(
             v2_settings.groq_api_url,
             request,
-            {"Authorization": f"Bearer {v2_settings.groq_token}"},
+            {
+                "Authorization": f"Bearer {v2_settings.groq_token}",
+                "User-Agent": "EldorSketch/1.0",
+            },
             "Groq prompt refinement",
         )
         try:

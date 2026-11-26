@@ -7,6 +7,7 @@ from PIL import Image
 
 from app.ai.pipelines.v2 import pipeline as pipeline_module
 from app.ai.pipelines.v2 import openrouter_image_generation
+from app.ai.pipelines.v2 import prompt_intelligence
 from app.ai.pipelines.v2.config import AIPipelineV2Settings
 from app.ai.pipelines.v2.pipeline import AIPipelineV2
 from app.core.config import settings
@@ -75,6 +76,33 @@ def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
     ]
     assert config.gemini_model == "gemini-3.8-flash"
     assert config.openrouter_image_model == "recraft/recraft-v4.1-flash-v2:free"
+
+
+def test_groq_prompt_refinement_identifies_application(monkeypatch):
+    settings = prompt_intelligence.v2_settings
+    monkeypatch.setattr(settings, "groq_token", "groq-secret")
+    captured = {}
+
+    async def fake_post_json(url, payload, headers, stage):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["stage"] = stage
+        return {"choices": [{"message": {"content": "Refined prompt"}}]}
+
+    monkeypatch.setattr(prompt_intelligence, "post_json", fake_post_json)
+    result = asyncio.run(
+        prompt_intelligence.PromptIntelligence().enhance(
+            "Make a cozy living room",
+            {"room_type": "living room"},
+        )
+    )
+
+    assert result == "Refined prompt"
+    assert captured["headers"] == {
+        "Authorization": "Bearer groq-secret",
+        "User-Agent": "EldorSketch/1.0",
+    }
+    assert captured["stage"] == "Groq prompt refinement"
 
 
 def test_openrouter_image_generation_uses_model_without_reference_image(monkeypatch):
