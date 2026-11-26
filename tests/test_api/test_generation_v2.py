@@ -60,6 +60,7 @@ def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
     monkeypatch.setenv("Groq_TOKEN", "groq-token")
     monkeypatch.setenv("Gemini_TOKEN", "gemini-token")
     monkeypatch.setenv("OpenRouter_TOKEN", "openrouter-token")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
     monkeypatch.setenv(
         "OPENROUTER_IMAGE_MODEL", "recraft/recraft-v4.1-flash-v2:free"
@@ -74,6 +75,7 @@ def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
         "gemini-token",
         "openrouter-token",
     ]
+    assert config.groq_model == "openai/gpt-oss-20b"
     assert config.gemini_model == "gemini-3.8-flash"
     assert config.openrouter_image_model == "recraft/recraft-v4.1-flash-v2:free"
 

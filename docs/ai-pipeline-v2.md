@@ -8,7 +8,7 @@ Hugging Face model configuration and pipeline are not used by V2.
 | Stage | Integration |
 | --- | --- |
 | Room understanding | Gemini AI Studio, `gemini-3.8-flash` (`Gemini_TOKEN`) |
-| Prompt intelligence | Groq, `llama-3.3-70b-versatile` (`Groq_TOKEN`) |
+| Prompt intelligence | Groq, `openai/gpt-oss-20b` (`Groq_TOKEN`) |
 | Image generation | OpenRouter Image API, `recraft/recraft-v4.1-flash-v2:free` (`OpenRouter_TOKEN`) |
 | Quality check | Gemini AI Studio, `gemini-3.8-flash` (`Gemini_TOKEN`) |
 

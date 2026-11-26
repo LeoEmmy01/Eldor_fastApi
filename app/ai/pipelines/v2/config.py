@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class AIPipelineV2Settings(BaseSettings):
     groq_token: str = Field("", validation_alias="Groq_TOKEN")
     groq_model: str = Field(
-        "llama-3.3-70b-versatile", validation_alias="GROQ_MODEL"
+        "openai/gpt-oss-20b", validation_alias="GROQ_MODEL"
     )
     groq_api_url: str = Field(
         "https://api.groq.com/openai/v1/chat/completions",
