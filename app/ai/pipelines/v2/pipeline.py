@@ -18,21 +18,35 @@ class AIPipelineV2:
 
     async def run(
         self,
-        image_path: str,
+        image_path: str | None,
         prompt: str,
         user_id: str,
         set_stage: Callable[[str], Any],
         negative_prompt: str | None = None,
+        room_type: str | None = None,
+        style: str | None = None,
     ) -> dict[str, Any]:
-        source = Path(image_path)
-        if not source.is_file():
-            raise FileNotFoundError("The project's uploaded source image was not found.")
-
-        with Image.open(source) as image:
-            source_bytes = await asyncio.to_thread(self._encode_image, image.copy())
-
         set_stage("room_understanding")
-        room = await RoomUnderstanding().analyze(source_bytes)
+        if image_path:
+            source = Path(image_path)
+            if not source.is_file():
+                raise FileNotFoundError(
+                    "The project's uploaded source image was not found."
+                )
+            with Image.open(source) as image:
+                source_bytes = await asyncio.to_thread(
+                    self._encode_image, image.copy()
+                )
+            room = await RoomUnderstanding().analyze(source_bytes)
+        else:
+            room = {
+                "room_type": room_type or "interior space",
+                "style": style or "user requested",
+                "layout": "Create a new, practical room layout.",
+                "furniture": [],
+                "lighting": "Design a cohesive lighting plan.",
+                "dominant_colors": [],
+            }
 
         set_stage("prompt_intelligence")
         enhanced_prompt = await PromptIntelligence().enhance(

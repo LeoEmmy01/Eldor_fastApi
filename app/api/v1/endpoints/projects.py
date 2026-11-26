@@ -21,10 +21,12 @@ async def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    image_reference = f"uploads/{current_user.id}/{project.image_filename}"
-    image_path = Path(await storage.get_file(image_reference))
-    if not image_path.is_file():
-        raise HTTPException(status_code=404, detail="Uploaded image not found")
+    image_reference = None
+    if project.image_filename:
+        image_reference = f"uploads/{current_user.id}/{project.image_filename}"
+        image_path = Path(await storage.get_file(image_reference))
+        if not image_path.is_file():
+            raise HTTPException(status_code=404, detail="Uploaded image not found")
 
     db_project = Project(
         user_id=current_user.id,

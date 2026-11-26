@@ -7,22 +7,23 @@ Hugging Face model configuration and pipeline are not used by V2.
 
 | Stage | Integration |
 | --- | --- |
-| Room understanding | Gemini AI Studio, `gemini-2.5-flash` (`Gemini_TOKEN`) |
+| Room understanding | Gemini AI Studio, `gemini-3.8-flash` (`Gemini_TOKEN`) |
 | Prompt intelligence | Groq, `llama-3.3-70b-versatile` (`Groq_TOKEN`) |
 | Image generation | OpenRouter Image API, `recraft/recraft-v4.1-flash-v2:free` (`OpenRouter_TOKEN`) |
-| Quality check | Gemini AI Studio, `gemini-2.5-flash` (`Gemini_TOKEN`) |
+| Quality check | Gemini AI Studio, `gemini-3.8-flash` (`Gemini_TOKEN`) |
 
 Copy `.env.v2.example` values into your local `.env`, or set the three token
 variables in Render's environment settings. Model IDs and API URLs can also
 be overridden there. These settings are separate from V1's Hugging Face
 credentials.
 
-Gemini analyzes the uploaded room, Groq includes that analysis in its refined
-prompt, OpenRouter generates a new image from the text prompt, and Gemini
-checks the generated image. OpenRouter's `:free` image model does not accept
-reference images, so the output is a text-guided recreation rather than a
-direct edit of the uploaded photo. Free-model availability and rate limits
-depend on OpenRouter.
+When a room photo is supplied, Gemini analyzes it and Groq incorporates that
+analysis into the refined prompt. Without a photo, the V2 pipeline creates a
+new room description from the selected room type, style, and prompt. OpenRouter
+generates the image from the refined text prompt, and Gemini checks the result.
+OpenRouter's `:free` image model does not accept reference images, so the output
+is a text-guided recreation rather than a direct edit of the uploaded photo.
+Free-model availability and rate limits depend on OpenRouter.
 
 ## Free quota and paid V1
 

@@ -31,7 +31,11 @@ async def process_generation_job_v2(
             job.stage = stage
             db.commit()
 
-        image_path = await LocalStorage().get_file(project.original_image_url)
+        image_path = (
+            await LocalStorage().get_file(project.original_image_url)
+            if project.original_image_url
+            else None
+        )
         pipeline = AIPipelineV2()
         result = await pipeline.run(
             image_path=image_path,
@@ -39,6 +43,8 @@ async def process_generation_job_v2(
             user_id=project.user_id,
             set_stage=set_stage,
             negative_prompt=negative_prompt,
+            room_type=project.room_type,
+            style=project.style,
         )
         job.status = "completed"
         job.stage = "finished"

@@ -19,8 +19,9 @@ class PromptIntelligence:
                     "role": "system",
                     "content": (
                         "Create a concise, detailed image-generation prompt for an "
-                        "interior redesign. Preserve the user's requested changes and "
-                        "the room's existing layout. Return only the final prompt."
+                        "interior design. Preserve an existing room layout when room "
+                        "analysis provides one; otherwise create a coherent new room "
+                        "based on the user's preferences. Return only the final prompt."
                     ),
                 },
                 {

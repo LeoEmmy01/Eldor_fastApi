@@ -10,7 +10,7 @@ class Project(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    original_image_url: Mapped[str] = mapped_column(Text, nullable=False)
+    original_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     room_type: Mapped[str] = mapped_column(String(100), nullable=True)
     style: Mapped[str] = mapped_column(String(100), nullable=True)
     

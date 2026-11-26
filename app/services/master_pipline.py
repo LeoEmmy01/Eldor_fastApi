@@ -34,8 +34,12 @@ async def run_full_ai_pipeline(
             db.commit()
             return
 
-        image_path = await LocalStorage().get_file(project.original_image_url)
-        if not Path(image_path).is_file():
+        image_path = (
+            await LocalStorage().get_file(project.original_image_url)
+            if project.original_image_url
+            else None
+        )
+        if image_path and not Path(image_path).is_file():
             raise FileNotFoundError("The project's uploaded source image was not found.")
 
         storage_root = LocalStorage().base_dir
@@ -43,29 +47,37 @@ async def run_full_ai_pipeline(
         job.status = "processing"
         job.stage = "understanding_room"
         db.commit()
-        analysis_result = await RoomUnderstandingPipeline().analyze_room(image_path)
-        if not analysis_result.get("success"):
-            raise RuntimeError(f"Room understanding failed: {analysis_result.get('error')}")
+        analysis_result = None
+        if image_path:
+            analysis_result = await RoomUnderstandingPipeline().analyze_room(image_path)
+            if not analysis_result.get("success"):
+                raise RuntimeError(
+                    f"Room understanding failed: {analysis_result.get('error')}"
+                )
 
-        job.stage = "estimating_depth"
-        db.commit()
-        with TemporaryDirectory(dir=storage_root) as depth_output_dir:
-            depth_result = await DepthEstimationPipeline().generate_depth_map(
-                image_path,
-                output_dir=depth_output_dir,
-            )
-        if not depth_result.get("success"):
-            raise RuntimeError(f"Depth estimation failed: {depth_result.get('error')}")
+            job.stage = "estimating_depth"
+            db.commit()
+            with TemporaryDirectory(dir=storage_root) as depth_output_dir:
+                depth_result = await DepthEstimationPipeline().generate_depth_map(
+                    image_path,
+                    output_dir=depth_output_dir,
+                )
+            if not depth_result.get("success"):
+                raise RuntimeError(
+                    f"Depth estimation failed: {depth_result.get('error')}"
+                )
 
-        job.stage = "segmenting_objects"
-        db.commit()
-        with TemporaryDirectory(dir=storage_root) as masks_output_dir:
-            segmentation_result = await RoomSegmentationPipeline().generate_masks(
-                image_path,
-                output_dir=masks_output_dir,
-            )
-        if not segmentation_result.get("success"):
-            raise RuntimeError(f"Room segmentation failed: {segmentation_result.get('error')}")
+            job.stage = "segmenting_objects"
+            db.commit()
+            with TemporaryDirectory(dir=storage_root) as masks_output_dir:
+                segmentation_result = await RoomSegmentationPipeline().generate_masks(
+                    image_path,
+                    output_dir=masks_output_dir,
+                )
+            if not segmentation_result.get("success"):
+                raise RuntimeError(
+                    f"Room segmentation failed: {segmentation_result.get('error')}"
+                )
 
         job.stage = "generating_image"
         db.commit()
@@ -76,7 +88,9 @@ async def run_full_ai_pipeline(
             primary_color=project.primary_color,
             secondary_color=project.secondary_color,
             accent_color=project.accent_color,
-            room_analysis=analysis_result.get("analysis_output"),
+            room_analysis=(
+                analysis_result.get("analysis_output") if analysis_result else None
+            ),
         )
 
         generation_result = await ai_orchestrator.run_generation(

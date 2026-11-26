@@ -118,6 +118,17 @@ def test_create_project(client, auth_headers):
     asyncio.run(storage.delete_file(f"uploads/{r.json()['user_id']}/{upload.json()['filename']}"))
 
 
+def test_create_project_without_room_photo(client, auth_headers):
+    response = client.post(
+        "/api/v1/projects/",
+        headers=auth_headers,
+        json={"title": "Text-only project", "room_type": "Bedroom", "style": "Japandi"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["original_image_url"] is None
+
+
 def test_generation_job_runs_configured_workflow(
     client, db_session, auth_headers, monkeypatch, tmp_path
 ):

@@ -59,6 +59,7 @@ def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
     monkeypatch.setenv("Groq_TOKEN", "groq-token")
     monkeypatch.setenv("Gemini_TOKEN", "gemini-token")
     monkeypatch.setenv("OpenRouter_TOKEN", "openrouter-token")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
     monkeypatch.setenv(
         "OPENROUTER_IMAGE_MODEL", "recraft/recraft-v4.1-flash-v2:free"
     )
@@ -72,6 +73,7 @@ def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
         "gemini-token",
         "openrouter-token",
     ]
+    assert config.gemini_model == "gemini-3.8-flash"
     assert config.openrouter_image_model == "recraft/recraft-v4.1-flash-v2:free"
 
 
@@ -172,6 +174,60 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
     assert (
         tmp_path / "storage" / "generations" / "test-user" / output_name
     ).is_file()
+
+
+def test_v2_pipeline_generates_without_a_source_photo(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "LOCAL_STORAGE_PATH", str(tmp_path / "storage"))
+    calls = []
+
+    class Room:
+        async def analyze(self, image):
+            raise AssertionError("Room analysis should be skipped without a photo.")
+
+    class Prompt:
+        async def enhance(self, prompt, room_analysis, negative_prompt):
+            calls.append(room_analysis)
+            assert room_analysis["room_type"] == "Bedroom"
+            assert room_analysis["style"] == "Japandi"
+            return "A new Japandi bedroom"
+
+    class OpenRouterImage:
+        async def generate(self, prompt):
+            assert prompt == "A new Japandi bedroom"
+            return _jpeg_bytes()
+
+    class Quality:
+        async def inspect(self, image, room, prompt):
+            assert room["room_type"] == "Bedroom"
+            return {"passes": True}
+
+    monkeypatch.setattr(pipeline_module, "RoomUnderstanding", Room)
+    monkeypatch.setattr(pipeline_module, "PromptIntelligence", Prompt)
+    monkeypatch.setattr(
+        pipeline_module, "OpenRouterImageGeneration", OpenRouterImage
+    )
+    monkeypatch.setattr(pipeline_module, "QualityCheck", Quality)
+
+    stages = []
+    result = asyncio.run(
+        AIPipelineV2().run(
+            image_path=None,
+            prompt="Create a calm bedroom",
+            user_id="text-only-user",
+            set_stage=stages.append,
+            room_type="Bedroom",
+            style="Japandi",
+        )
+    )
+
+    assert calls[0]["layout"] == "Create a new, practical room layout."
+    assert stages == [
+        "room_understanding",
+        "prompt_intelligence",
+        "image_generation",
+        "quality_check",
+    ]
+    assert result["success"] is True
 
 
 def test_v2_route_is_mounted_and_requires_auth(client):
