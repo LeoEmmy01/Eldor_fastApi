@@ -53,22 +53,6 @@ async def post_json(
     return result
 
 
-async def post_image_json(
-    url: str,
-    payload: dict,
-    headers: dict[str, str],
-    stage: str,
-    field: str = "image",
-) -> bytes:
-    response = await post_bytes(
-        url,
-        json.dumps(payload).encode("utf-8"),
-        {"Content-Type": "application/json", **headers},
-        stage,
-    )
-    return extract_image(response, stage, field=field)
-
-
 def image_data_url(image: bytes, mime_type: str = "image/jpeg") -> str:
     encoded = base64.b64encode(image).decode("ascii")
     return f"data:{mime_type};base64,{encoded}"
@@ -76,35 +60,3 @@ def image_data_url(image: bytes, mime_type: str = "image/jpeg") -> str:
 
 def encode_image(image: bytes) -> str:
     return base64.b64encode(image).decode("ascii")
-
-
-def extract_image(response: bytes | dict, stage: str, field: str = "image") -> bytes:
-    if isinstance(response, bytes) and response.startswith(
-        (b"\x89PNG", b"\xff\xd8", b"RIFF")
-    ):
-        return response
-    try:
-        result = response if isinstance(response, dict) else json.loads(response)
-        if isinstance(result, dict):
-            value = result.get(field)
-            if isinstance(value, dict):
-                value = value.get("data")
-            if isinstance(value, str):
-                if value.startswith("data:") and "," in value:
-                    value = value.split(",", 1)[1]
-                return base64.b64decode(value, validate=True)
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError):
-        pass
-    raise PipelineStageError(f"{stage} did not return a usable {field} image.")
-
-
-def required_api(
-    endpoint: str,
-    api_key: str,
-    stage: str,
-) -> tuple[str, dict[str, str]]:
-    if not endpoint:
-        raise PipelineStageError(f"{stage} API URL is not configured.")
-    if not api_key:
-        raise PipelineStageError(f"{stage} API key is not configured.")
-    return endpoint, {"Authorization": f"Bearer {api_key}"}

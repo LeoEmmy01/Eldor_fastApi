@@ -30,8 +30,9 @@ class RoomUnderstanding:
                             },
                             {
                                 "text": (
-                                    "Describe this room as JSON with keys room_type, "
-                                    "layout, furniture, lighting, and dominant_colors."
+                                    "Analyze this room photo. Return JSON only with "
+                                    "room_type, layout, furniture, lighting, and "
+                                    "dominant_colors. Keep observations concise."
                                 )
                             },
                         ]

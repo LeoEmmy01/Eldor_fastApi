@@ -27,3 +27,17 @@ services:
         generateValue: true
       - key: HF_TOKEN
         sync: false
+      - key: Groq_TOKEN
+        sync: false
+      - key: Gemini_TOKEN
+        sync: false
+      - key: OpenRouter_TOKEN
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: OPENROUTER_IMAGE_MODEL
+        value: recraft/recraft-v4.1-flash-v2:free
+      - key: OPENROUTER_IMAGE_API_URL
+        value: https://openrouter.ai/api/v1/images

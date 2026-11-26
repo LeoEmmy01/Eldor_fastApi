@@ -1,10 +1,12 @@
 import asyncio
+import base64
 import io
 import uuid
 
 from PIL import Image
 
 from app.ai.pipelines.v2 import pipeline as pipeline_module
+from app.ai.pipelines.v2 import openrouter_image_generation
 from app.ai.pipelines.v2.config import AIPipelineV2Settings
 from app.ai.pipelines.v2.pipeline import AIPipelineV2
 from app.core.config import settings
@@ -14,6 +16,12 @@ from app.models.user import User
 def _png_bytes(color: tuple[int, int, int] = (32, 64, 96)) -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (8, 8), color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _jpeg_bytes(color: tuple[int, int, int] = (32, 64, 96)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), color).save(buffer, format="JPEG")
     return buffer.getvalue()
 
 
@@ -47,40 +55,60 @@ def _create_user_and_project(client):
     return email, auth_headers, upload.json(), project.json()
 
 
-def test_v2_stage_tokens_use_render_environment_names():
-    config = AIPipelineV2Settings(
-        _env_file=None,
-        Groq_TOKEN="groq-token",
-        Gemini_TOKEN="gemini-token",
-        GroundingDINO_TOKEN="grounding-dino-token",
-        SAM2_TOKEN="sam2-token",
-        DepthAnything_TOKEN="depth-token",
-        Flux_TOKEN="flux-token",
-        Inpainting_TOKEN="inpainting-token",
-        RealESRGAN_TOKEN="upscale-token",
-        OpenRouter_TOKEN="quality-token",
+def test_v2_stage_tokens_use_render_environment_names(monkeypatch):
+    monkeypatch.setenv("Groq_TOKEN", "groq-token")
+    monkeypatch.setenv("Gemini_TOKEN", "gemini-token")
+    monkeypatch.setenv("OpenRouter_TOKEN", "openrouter-token")
+    monkeypatch.setenv(
+        "OPENROUTER_IMAGE_MODEL", "recraft/recraft-v4.1-flash-v2:free"
     )
+    config = AIPipelineV2Settings(_env_file=None)
     assert [
         config.groq_token,
         config.gemini_token,
-        config.grounding_dino_token,
-        config.sam2_token,
-        config.depth_anything_token,
-        config.flux_token,
-        config.inpainting_token,
-        config.realesrgan_token,
         config.openrouter_token,
     ] == [
         "groq-token",
         "gemini-token",
-        "grounding-dino-token",
-        "sam2-token",
-        "depth-token",
-        "flux-token",
-        "inpainting-token",
-        "upscale-token",
-        "quality-token",
+        "openrouter-token",
     ]
+    assert config.openrouter_image_model == "recraft/recraft-v4.1-flash-v2:free"
+
+
+def test_openrouter_image_generation_uses_model_without_reference_image(monkeypatch):
+    settings = openrouter_image_generation.v2_settings
+    monkeypatch.setattr(settings, "openrouter_token", "openrouter-secret")
+    monkeypatch.setattr(
+        settings,
+        "openrouter_image_model",
+        "recraft/recraft-v4.1-flash-v2:free",
+    )
+    captured = {}
+
+    async def fake_post_json(url, payload, headers, stage):
+        captured["url"] = url
+        captured["payload"] = payload
+        captured["headers"] = headers
+        captured["stage"] = stage
+        return {
+            "data": [
+                {"b64_json": base64.b64encode(_png_bytes()).decode("ascii")}
+            ]
+        }
+
+    monkeypatch.setattr(openrouter_image_generation, "post_json", fake_post_json)
+    result = asyncio.run(
+        openrouter_image_generation.OpenRouterImageGeneration().generate(
+            "A bright living room",
+        )
+    )
+
+    assert result.startswith(b"\x89PNG")
+    assert captured["url"] == "https://openrouter.ai/api/v1/images"
+    assert captured["payload"]["model"] == "recraft/recraft-v4.1-flash-v2:free"
+    assert captured["payload"]["prompt"] == "A bright living room"
+    assert "input_references" not in captured["payload"]
+    assert captured["headers"]["Authorization"] == "Bearer openrouter-secret"
 
 
 def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
@@ -90,9 +118,10 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
     calls = []
 
     class Prompt:
-        async def enhance(self, prompt, negative_prompt):
+        async def enhance(self, prompt, room_analysis, negative_prompt):
             calls.append("prompt_intelligence")
             assert negative_prompt == "no clutter"
+            assert room_analysis == {"room_type": "living room"}
             return "Warm modern living room"
 
     class Room:
@@ -100,50 +129,23 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
             calls.append("room_understanding")
             return {"room_type": "living room"}
 
-    class Detection:
-        async def detect(self, image):
-            calls.append("object_detection")
-            return [{"label": "sofa", "box": {"xmin": 0.1}}]
-
-    class Segment:
-        async def segment(self, image, detections):
-            calls.append("segmentation")
-            return _png_bytes((255, 255, 255))
-
-    class Depth:
-        async def estimate(self, image):
-            calls.append("depth_estimation")
-            return _png_bytes()
-
-    class Flux:
-        async def generate(self, prompt, room):
+    class OpenRouterImage:
+        async def generate(self, prompt):
             calls.append("image_generation")
-            return _png_bytes((100, 120, 140))
-
-    class Editing:
-        async def inpaint(self, image, mask, depth_map, prompt, detections):
-            calls.append("inpainting")
-            assert detections[0]["label"] == "sofa"
-            return image
-
-    class Upscale:
-        async def upscale(self, image):
-            calls.append("upscaling")
-            return image
+            assert prompt == "Warm modern living room"
+            return _jpeg_bytes((100, 120, 140))
 
     class Quality:
         async def inspect(self, image, room, prompt):
             calls.append("quality_check")
+            assert image.startswith(b"\x89PNG")
             return {"passes": True}
 
     monkeypatch.setattr(pipeline_module, "PromptIntelligence", Prompt)
     monkeypatch.setattr(pipeline_module, "RoomUnderstanding", Room)
-    monkeypatch.setattr(pipeline_module, "ObjectDetection", Detection)
-    monkeypatch.setattr(pipeline_module, "Segmentation", Segment)
-    monkeypatch.setattr(pipeline_module, "DepthEstimation", Depth)
-    monkeypatch.setattr(pipeline_module, "FluxGeneration", Flux)
-    monkeypatch.setattr(pipeline_module, "ImageEditing", Editing)
-    monkeypatch.setattr(pipeline_module, "Upscaling", Upscale)
+    monkeypatch.setattr(
+        pipeline_module, "OpenRouterImageGeneration", OpenRouterImage
+    )
     monkeypatch.setattr(pipeline_module, "QualityCheck", Quality)
 
     stages = []
@@ -158,14 +160,9 @@ def test_v2_pipeline_calls_separate_stages_in_order(monkeypatch, tmp_path):
     )
 
     expected_stages = [
-        "prompt_intelligence",
         "room_understanding",
-        "object_detection",
-        "segmentation",
-        "depth_estimation",
+        "prompt_intelligence",
         "image_generation",
-        "inpainting",
-        "upscaling",
         "quality_check",
     ]
     assert calls == expected_stages
