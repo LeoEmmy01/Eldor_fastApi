@@ -70,6 +70,7 @@ class AIPipelineV2:
         return {
             "success": True,
             "output_url": f"{settings.API_V1_STR}/files/{output_path.name}?kind=generations",
+            "prompt_used": enhanced_prompt,
             "pipeline": "v2",
         }
 

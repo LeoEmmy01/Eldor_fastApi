@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.database.session import SessionLocal
 from app.models.generation_job import GenerationJob
 from app.models.project import Project
+from app.services.generation_persistence import record_project_generation
 from app.services.prompt_service import PromptService
 from app.storage.local_storage import LocalStorage
 
@@ -105,7 +106,10 @@ async def run_full_ai_pipeline(
         job.status = "completed"
         job.stage = "finished"
         job.output_url = generation_result.get("output_url")
+        if not job.output_url:
+            raise RuntimeError("The image provider returned no output URL.")
         job.error_message = None
+        record_project_generation(db, project, job.output_url, enhanced_prompt)
         db.commit()
     except Exception as exc:
         db.rollback()

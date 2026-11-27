@@ -36,6 +36,8 @@ async def trigger_generation(
     )
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    if not project.prompt:
+        project.prompt = payload.prompt
 
     job = GenerationJob(project_id=project.id, status="queued", stage="initialization")
     db.add(job)

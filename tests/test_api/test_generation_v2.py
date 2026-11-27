@@ -1,7 +1,9 @@
 import asyncio
 import base64
 import io
+from pathlib import Path
 import uuid
+from sqlalchemy.orm import sessionmaker
 
 from PIL import Image
 
@@ -317,6 +319,137 @@ def test_free_quota_and_paid_v1_fallback(client, db, monkeypatch):
     assert "paid V1" in paid.json()["message"]
     assert len(v1_jobs) == 1
     assert len(v2_jobs) == 3
+
+    asyncio.run(
+        storage.delete_file(
+            f"uploads/{project['user_id']}/{upload['filename']}"
+        )
+    )
+
+
+def test_palette_regeneration_updates_existing_project_and_render(
+    client, db, monkeypatch, tmp_path
+):
+    from app.core.config import settings
+    from app.models.design_version import DesignVersion
+    from app.models.project import Project
+    from app.services import generation_v2_service
+
+    _, auth_headers, upload, project_json = _create_user_and_project(client)
+    project = db.query(Project).filter(Project.id == project_json["id"]).first()
+    project_id = project.id
+    project.current_image_url = "/api/v1/files/current.png?kind=generations"
+    project.prompt = "A calm Japandi living room"
+    db.commit()
+
+    monkeypatch.setattr(settings, "LOCAL_STORAGE_PATH", str(tmp_path))
+    source_path = tmp_path / "generations" / project.user_id / "current.png"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_bytes(_png_bytes())
+    worker_sessions = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    monkeypatch.setattr(generation_v2_service, "SessionLocal", worker_sessions)
+
+    captured = {}
+
+    async def generate_image(**kwargs):
+        captured.update(kwargs)
+        return {
+            "success": True,
+            "output_url": "/api/v1/files/updated.png?kind=generations",
+        }
+
+    monkeypatch.setattr(
+        generation_v2_service.ai_orchestrator,
+        "run_generation",
+        generate_image,
+    )
+
+    response = client.post(
+        "/api/v2/generations",
+        headers=auth_headers,
+        json={
+            "project_id": project_id,
+            "prompt": project.prompt,
+            "use_latest_image": True,
+            "palette": {
+                "primary_color": "#112233",
+                "secondary_color": "#445566",
+                "accent_color": "#778899",
+            },
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert "current room design" in captured["prompt"]
+    assert captured["image_path"] == str(source_path)
+    assert db.query(Project).filter(Project.id == project_id).count() == 1
+    project = db.query(Project).filter(Project.id == project_id).first()
+    assert project.current_image_url == "/api/v1/files/updated.png?kind=generations"
+    assert project.primary_color == "#112233"
+    assert project.secondary_color == "#445566"
+    assert project.accent_color == "#778899"
+    versions = (
+        db.query(DesignVersion)
+        .filter(DesignVersion.project_id == project_id)
+        .all()
+    )
+    assert len(versions) == 1
+    assert versions[0].image_url == project.current_image_url
+    from app.api.v1.endpoints.uploads import storage
+
+    asyncio.run(
+        storage.delete_file(
+            f"uploads/{project.user_id}/{upload['filename']}"
+        )
+    )
+
+
+def test_style_preview_generates_4k_image_once_and_serves_thumbnail(
+    client, monkeypatch, tmp_path
+):
+    from app.api.v1.endpoints import style_previews
+    from app.core.config import settings
+    from PIL import Image
+    from app.api.v1.endpoints.uploads import storage
+
+    _, auth_headers, upload, project = _create_user_and_project(client)
+    monkeypatch.setattr(settings, "LOCAL_STORAGE_PATH", str(tmp_path))
+    calls = {"generation": 0, "upscale": 0}
+
+    class OpenRouter:
+        async def generate(self, prompt, aspect_ratio):
+            calls["generation"] += 1
+            assert "Japandi" in prompt
+            assert aspect_ratio == "16:9"
+            return _png_bytes()
+
+    class Upscaler:
+        async def upscale_image(self, image_path, scale_factor=4):
+            calls["upscale"] += 1
+            assert scale_factor == 4
+            output_path = Path(image_path).with_name("upscaled.png")
+            Image.new("RGB", (3840, 2160), (80, 100, 120)).save(output_path)
+            return {"success": True, "upscaled_url": str(output_path)}
+
+    monkeypatch.setattr(style_previews, "OpenRouterImageGeneration", OpenRouter)
+    monkeypatch.setattr(style_previews, "ImageUpscalePipeline", Upscaler)
+
+    response = client.get(
+        "/api/v1/style-previews/japandi?size=4k",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    with Image.open(io.BytesIO(response.content)) as preview:
+        assert preview.size == (3840, 2160)
+
+    thumbnail = client.get(
+        "/api/v1/style-previews/japandi?size=thumbnail",
+        headers=auth_headers,
+    )
+    assert thumbnail.status_code == 200, thumbnail.text
+    with Image.open(io.BytesIO(thumbnail.content)) as preview:
+        assert preview.size == (640, 360)
+    assert calls == {"generation": 1, "upscale": 1}
 
     asyncio.run(
         storage.delete_file(

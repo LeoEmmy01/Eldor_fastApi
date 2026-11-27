@@ -32,6 +32,7 @@ async def create_project(
         user_id=current_user.id,
         title=project.title,
         original_image_url=image_reference,
+        prompt=project.prompt,
         room_type=project.room_type,
         style=project.style,
         primary_color=project.primary_color,

@@ -41,6 +41,17 @@ async def trigger_generation_v2(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    if payload.palette is not None and not payload.use_latest_image:
+        raise HTTPException(
+            status_code=422,
+            detail="Palette changes can only be applied while regenerating the current image.",
+        )
+    if payload.use_latest_image and not project.current_image_url:
+        raise HTTPException(
+            status_code=409,
+            detail="This project has no generated image to update.",
+        )
+
     use_paid_v1 = account.ai_v2_generations_used >= FREE_V2_GENERATION_LIMIT
     if use_paid_v1 and not has_active_paid_access(account):
         raise HTTPException(
@@ -50,13 +61,29 @@ async def trigger_generation_v2(
 
     if not use_paid_v1:
         account.ai_v2_generations_used += 1
+    if not project.prompt and not payload.use_latest_image:
+        project.prompt = payload.prompt
 
     job = GenerationJob(project_id=project.id, status="queued", stage="initialization")
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    if use_paid_v1:
+    if payload.use_latest_image:
+        background_tasks.add_task(
+            process_generation_job_v2,
+            job.id,
+            payload.prompt,
+            payload.negative_prompt,
+            True,
+            (
+                payload.palette.model_dump(exclude_none=True)
+                if payload.palette
+                else None
+            ),
+        )
+        message = "Design update queued."
+    elif use_paid_v1:
         background_tasks.add_task(
             process_generation_job,
             job.id,

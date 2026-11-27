@@ -6,7 +6,7 @@ from app.ai.pipelines.v2.http_client import post_json
 
 
 class OpenRouterImageGeneration:
-    async def generate(self, prompt: str) -> bytes:
+    async def generate(self, prompt: str, aspect_ratio: str = "4:3") -> bytes:
         if not v2_settings.openrouter_token:
             raise PipelineStageError(
                 "OpenRouter_TOKEN is required for image generation."
@@ -18,7 +18,7 @@ class OpenRouterImageGeneration:
                 "prompt": prompt,
                 "response_format": "b64_json",
                 "n": 1,
-                "aspect_ratio": "4:3",
+                "aspect_ratio": aspect_ratio,
             },
             {"Authorization": f"Bearer {v2_settings.openrouter_token}"},
             "OpenRouter image generation",

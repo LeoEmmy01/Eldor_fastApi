@@ -5,6 +5,7 @@ from datetime import datetime
 
 class ProjectCreate(BaseModel):
     title: str
+    prompt: Optional[str] = None
     image_filename: Optional[str] = Field(
         default=None, pattern=r"^[a-f0-9]{32}\.(jpg|png|gif|webp)$"
     )
@@ -21,6 +22,8 @@ class ProjectResponse(BaseModel):
     user_id: str
     title: str
     original_image_url: Optional[str]
+    current_image_url: Optional[str]
+    prompt: Optional[str]
     room_type: Optional[str]
     style: Optional[str]
     primary_color: Optional[str]

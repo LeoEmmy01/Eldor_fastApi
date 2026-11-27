@@ -11,6 +11,8 @@ class Project(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     original_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    current_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     room_type: Mapped[str] = mapped_column(String(100), nullable=True)
     style: Mapped[str] = mapped_column(String(100), nullable=True)
     
